@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" role="img" aria-labelledby="title desc">
+  <title id="title">Rendimientos acumulados extremos de las carteras</title>
+  <desc id="desc">La cartera EL, ELF y COTY cerró con el mayor rendimiento acumulado, 3,33 por ciento. La cartera COTY, ODD y YSG obtuvo el menor, menos 38,29 por ciento.</desc>
+  <rect width="1000" height="420" rx="18" fill="#f7f9fc"/>
+  <text x="42" y="52" fill="#17365d" font-family="Arial, sans-serif" font-size="25" font-weight="700">Dos carteras, resultados muy distintos</text>
+  <text x="42" y="82" fill="#536579" font-family="Arial, sans-serif" font-size="15">Rendimiento acumulado al cierre del período · noviembre 2025–octubre 2026</text>
+
+  <text x="42" y="155" fill="#26384a" font-family="Arial, sans-serif" font-size="17" font-weight="700">COTY · ODD · YSG</text>
+  <text x="42" y="180" fill="#718096" font-family="Arial, sans-serif" font-size="13">Menor rendimiento acumulado</text>
+  <text x="42" y="250" fill="#26384a" font-family="Arial, sans-serif" font-size="17" font-weight="700">EL · ELF · COTY</text>
+  <text x="42" y="275" fill="#718096" font-family="Arial, sans-serif" font-size="13">Mayor rendimiento acumulado</text>
+
+  <line x1="718" y1="112" x2="718" y2="310" stroke="#17365d" stroke-width="2"/>
+  <rect x="289" y="137" width="429" height="42" rx="6" fill="#a65d45"/>
+  <rect x="718" y="232" width="37" height="42" rx="6" fill="#287d8e"/>
+  <text x="305" y="165" fill="#ffffff" font-family="Arial, sans-serif" font-size="17" font-weight="700">−38,29 %</text>
+  <text x="767" y="260" fill="#17365d" font-family="Arial, sans-serif" font-size="17" font-weight="700">+3,33 %</text>
+
+  <line x1="270" y1="316" x2="830" y2="316" stroke="#aab6c4" stroke-width="1"/>
+  <g fill="#536579" font-family="Arial, sans-serif" font-size="12" text-anchor="middle">
+    <line x1="270" y1="311" x2="270" y2="321" stroke="#aab6c4"/><text x="270" y="340">−40 %</text>
+    <line x1="382" y1="311" x2="382" y2="321" stroke="#aab6c4"/><text x="382" y="340">−30 %</text>
+    <line x1="494" y1="311" x2="494" y2="321" stroke="#aab6c4"/><text x="494" y="340">−20 %</text>
+    <line x1="606" y1="311" x2="606" y2="321" stroke="#aab6c4"/><text x="606" y="340">−10 %</text>
+    <line x1="718" y1="311" x2="718" y2="321" stroke="#17365d" stroke-width="2"/><text x="718" y="340" font-weight="700">0 %</text>
+    <line x1="830" y1="311" x2="830" y2="321" stroke="#aab6c4"/><text x="830" y="340">+10 %</text>
+  </g>
+  <text x="500" y="388" fill="#718096" font-family="Arial, sans-serif" font-size="13" text-anchor="middle">Diferencia entre los extremos: 41,62 puntos porcentuales</text>
+</svg>
