@@ -1,4 +1,4 @@
-# 📊 Estadística descriptiva de carteras de inversión
+# Estadística descriptiva de carteras de inversión
 
 **¿Qué cambia cuando combinamos acciones de un mismo sector?**
 
@@ -18,7 +18,7 @@ Un análisis en R de rentabilidad, volatilidad y distribución de cinco empresas
 
 El informe descarga precios diarios ajustados, calcula rendimientos mensuales y compara las acciones y carteras mediante rendimientos acumulados, media, desviación estándar, gráficos de distribución y pruebas de normalidad.
 
-## 📈 El resultado más llamativo
+## El resultado más llamativo
 
 La composición de la cartera marca una diferencia importante: al cierre del período, **EL–ELF–COTY** obtuvo el mayor rendimiento acumulado (**+3,33 %**), mientras que **COTY–ODD–YSG** registró el menor (**−38,29 %**).
 
@@ -32,7 +32,7 @@ La composición de la cartera marca una diferencia importante: al cierre del per
 - **Menor volatilidad entre las carteras:** EL–ODD–YSG, con **9,43 %**; su rentabilidad media mensual fue **−2,49 %**.
 - **Entre las acciones individuales:** EL obtuvo la mayor media mensual (**2,41 %**) y ODD la mayor volatilidad (**23,46 %**).
 
-## 🧭 Cómo se hizo
+## Cómo se hizo
 
 ```mermaid
 flowchart LR
@@ -44,13 +44,13 @@ flowchart LR
     E --> F
 ```
 
-## 📁 Archivos
+## Archivos
 
 - `Estadística descriptiva de carteras de inversión. Sofía Serrano.Rmd` — código y explicación reproducible del análisis.
 - `Estadística descriptiva de carteras de inversión. Sofía Serrano.pdf` — informe final.
 - `resumen-rendimiento.svg` — gráfico resumen de los resultados acumulados extremos.
 
-## ▶️ Reproducir
+## Reproducir
 
 1. Instala R y los paquetes necesarios:
 
@@ -62,6 +62,6 @@ flowchart LR
 
 Al ejecutarse, el informe vuelve a consultar Yahoo Finance y guarda `datos_originales.csv` en el directorio de trabajo. Los resultados pueden variar si la fuente actualiza los datos.
 
-## ⚠️ Alcance
+## Alcance
 
 El análisis es descriptivo y se basa en solo **12 observaciones mensuales**. Sus resultados corresponden al período estudiado; no son una predicción ni una recomendación de inversión.
