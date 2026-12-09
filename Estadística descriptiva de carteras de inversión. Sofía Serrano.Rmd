@@ -1,0 +1,852 @@
+
+---
+title: "Caso práctico 1"
+author: "Sofía Serrano Jimena"
+subtitle: "Estadística descriptiva de carteras de inversión"
+lang: es
+geometry: margin=2cm
+header-includes:
+  - \usepackage{float}
+  - \usepackage{booktabs}
+  - \floatplacement{table}{H}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabla}}
+output:
+  pdf_document:
+    latex_engine: xelatex
+    keep_tex: true
+  html_document: default
+---
+
+---
+
+# Introducción
+
+El objetivo de este trabajo es realizar un análisis estadístico descriptivo de los rendimientos de cinco empresas pertenecientes al sector de la cosmética y la belleza: Estée Lauder (EL), e.l.f. Beauty (ELF), Coty (COTY), ODDITY Tech (ODD) y Yatsen Holding (YSG).
+
+Para ello, se utilizan datos históricos obtenidos de Yahoo Finance y se analizan los rendimientos mensuales correspondientes al periodo comprendido entre noviembre de 2025 y octubre de 2026.
+
+A partir de estos datos, se construyen diez carteras de inversión equiponderadas, compuestas por tres acciones cada una. Posteriormente, se estudia su evolución acumulada, rentabilidad media, volatilidad y distribución estadística.
+
+Finalmente, se analiza la relación entre rentabilidad y riesgo, así como la normalidad de los rendimientos de las acciones individuales y de las carteras de inversión.
+
+# 1. Descarga de datos
+Para la realización del análisis se han seleccionado cinco empresas pertenecientes al sector de la cosmética y la belleza: Estée Lauder (EL), e.l.f. Beauty (ELF), Coty (COTY), ODDITY Tech (ODD) y Yatsen Holding (YSG).
+
+La selección de empresas de un mismo segmento industrial permite analizar y comparar sus rendimientos dentro de un contexto sectorial común.
+
+Los datos históricos de cotización se han obtenido de Yahoo Finance mediante el paquete `quantmod` de R. El período de estudio comprende desde noviembre de 2025 hasta octubre de 2026, ambos incluidos. Adicionalmente, se han descargado los datos de octubre de 2025 para disponer del precio de referencia necesario para calcular el primer rendimiento mensual.
+
+En primer lugar, se descargan los datos históricos de Estée Lauder (EL) mediante la función `getSymbols()` del paquete `quantmod`. Se utiliza esta empresa como ejemplo inicial para examinar la estructura de los datos antes de aplicar el mismo procedimiento al resto de las acciones seleccionadas.
+
+
+```{r, message=FALSE}
+library(quantmod)
+EL <- getSymbols("EL",
+                 src = "yahoo",
+                 from = "2025-10-01",
+                 to = "2026-11-01",
+                 auto.assign = FALSE)
+```
+
+Para realizar una primera inspección de los datos descargados, se utilizan las funciones `head()` y `tail()`, que permiten visualizar las seis primeras y las seis últimas observaciones, respectivamente. De esta manera, se comprueba la estructura de las variables y el intervalo temporal de los datos obtenidos.
+
+```{r}
+
+
+knitr::kable(
+  data.frame(Fecha = format(index(head(EL)), "%Y/%m/%d"),
+             as.data.frame(head(EL))),
+  digits = 2,
+  row.names = FALSE,
+  col.names = c("Fecha", "Apertura", "Máximo",
+                "Mínimo", "Cierre", "Volumen", "Ajustado"),
+  caption = "Primeras seis observaciones de Estée Lauder (EL)"
+)
+
+knitr::kable(
+  data.frame(Fecha = format(index(tail(EL)), "%Y/%m/%d"),
+             as.data.frame(tail(EL))),
+  digits = 2,
+  row.names = FALSE,
+  col.names = c("Fecha", "Apertura", "Máximo",
+                "Mínimo", "Cierre", "Volumen", "Ajustado"),
+  caption = "Últimas seis observaciones de Estée Lauder (EL)"
+)
+```
+
+A continuación, se descargan los datos históricos de las cuatro empresas restantes. Para automatizar este proceso, se utiliza la función `lapply()`, que permite aplicar la misma operación de descarga a cada uno de los símbolos bursátiles seleccionados, evitando repetir el código para cada empresa y manteniendo el mismo intervalo temporal.
+
+```{r}
+
+tickers <- c("ELF", "COTY", "ODD", "YSG")
+
+datos <- lapply(tickers, function(ticker) {
+  getSymbols(ticker,
+             src = "yahoo",
+             from = "2025-10-01",
+             to = "2026-11-01",
+             auto.assign = FALSE)
+})
+
+names(datos) <- tickers
+```
+
+Una vez descargados los datos de las cinco empresas, se comprueba la calidad y homogeneidad de los conjuntos de datos. Para ello, se verifica el número de observaciones y variables, la existencia de valores ausentes y la coincidencia de las fechas de cotización. Estas comprobaciones permiten garantizar que los rendimientos se calculen y comparen sobre una base temporal común.
+
+```{r}
+todas_acciones <- c(list(EL = EL), datos)
+
+control_datos <- data.frame(
+  Accion = names(todas_acciones),
+  Observaciones = sapply(todas_acciones, nrow),
+  Variables = sapply(todas_acciones, ncol),
+  Valores_ausentes = sapply(todas_acciones, function(x) sum(is.na(x))),
+  Fechas_coincidentes = sapply(todas_acciones, function(x) identical(index(EL), index(x)))
+)
+
+knitr::kable(
+  control_datos,
+  row.names = FALSE,
+  col.names = c("Acción", "Observaciones", "Variables",
+                "Valores ausentes", "Fechas coincidentes"),
+  caption = "Comprobación de la calidad de los datos descargados"
+)
+
+```
+Tras realizar las comprobaciones, se verifica que las cinco empresas disponen de 273 observaciones diarias y seis variables, sin presencia de valores ausentes. Asimismo, se confirma que las fechas de cotización coinciden en los cinco conjuntos de datos.
+
+Por tanto, no es necesario realizar un tratamiento de valores ausentes ni un ajuste adicional de las fechas antes de proceder al cálculo de los rendimientos mensuales.
+
+Con el objetivo de garantizar la reproducibilidad del análisis, se guardan los datos históricos descargados en un archivo CSV. De esta manera, se conserva una copia de los datos originales utilizados, incluyendo las fechas de cotización y las seis variables de cada una de las cinco empresas.
+```{r}
+datos_originales <- merge(EL, datos$ELF, datos$COTY,
+                          datos$ODD, datos$YSG)
+
+write.csv(datos_originales, "datos_originales.csv")
+dim(datos_originales)
+```
+
+Como resultado de la consolidación, se obtiene un conjunto de datos de 273 filas y 30 columnas. Las filas corresponden a los días de cotización y las columnas a las seis variables de cada una de las cinco empresas seleccionadas (5 × 6 = 30). De esta manera, se comprueba que los datos se han agrupado correctamente antes de proceder al cálculo de los rendimientos mensuales.
+
+# 2. Cálculo de rendimientos mensuales
+Para calcular los rendimientos mensuales de las acciones, se utilizan los precios de cierre ajustados, ya que estos tienen en cuenta acontecimientos corporativos como los dividendos y los desdoblamientos de acciones.
+
+A partir de los datos diarios, se obtiene el último precio de cierre ajustado disponible de cada mes. El rendimiento mensual se define como la variación relativa del precio respecto al mes anterior y permite medir la rentabilidad de una inversión durante dicho período.
+$$
+R_t = \frac{P_t-P_{t-1}}{P_{t-1}}
+$$
+Donde \(R_t\) representa el rendimiento mensual de la acción, \(P_t\) el precio de cierre ajustado del mes actual y \(P_{t-1}\) el precio de cierre ajustado del mes anterior.
+
+En primer lugar, se utiliza Estée Lauder (EL) como ejemplo para transformar los datos diarios en datos mensuales. Mediante la función `Ad()` se seleccionan los precios de cierre ajustados y, mediante `to.monthly()`, se obtiene el último precio disponible de cada mes.
+
+El argumento `indexAt = "lastof"` asigna a cada observación la fecha del último día del mes, mientras que `OHLC = FALSE` permite obtener únicamente la serie de precios seleccionada.
+
+De esta manera, se obtienen 13 precios mensuales, desde octubre de 2025 hasta octubre de 2026, necesarios para calcular los 12 rendimientos mensuales del período de estudio.
+
+```{r}
+
+precios_mensuales_EL <- to.monthly(
+  Ad(EL),
+  indexAt = "lastof",
+  OHLC = FALSE
+)
+knitr::kable(
+  data.frame(
+    Mes = format(index(precios_mensuales_EL), "%Y/%m"),
+    Precio = as.numeric(precios_mensuales_EL)
+  ),
+  format = "latex",
+  digits = 2,
+  longtable = FALSE,
+  booktabs = TRUE,
+  position = "H",
+  col.names = c("Mes", "Precio ajustado ($)"),
+  caption = "Precios mensuales ajustados de Estée Lauder (EL)"
+)
+
+dim(precios_mensuales_EL)
+
+```
+
+Una vez obtenidos los precios mensuales ajustados, se calculan los rendimientos simples mediante la función `Delt()`, que permite obtener la variación relativa del precio respecto al mes anterior.
+
+El primer rendimiento obtenido es un valor ausente (NA), ya que octubre de 2025 no dispone de un precio mensual anterior dentro del conjunto de datos. Por este motivo, se utiliza la función `na.omit()` para eliminar dicha observación y obtener los 12 rendimientos mensuales del período de estudio.
+
+Finalmente, los rendimientos se presentan en una tabla expresados en porcentajes para facilitar su interpretación, aunque se mantienen en formato decimal para los cálculos posteriores.
+
+```{r}
+
+rendimientos_EL <- Delt(precios_mensuales_EL)
+rendimientos_EL <- na.omit(rendimientos_EL)
+
+knitr::kable(
+  data.frame(
+    Mes = format(index(rendimientos_EL), "%Y/%m"),
+    Rendimiento = as.numeric(rendimientos_EL) * 100
+  ),
+  digits = 2,
+  format = "latex",
+  longtable = FALSE,
+  booktabs = TRUE,
+  col.names = c("Mes", "Rendimiento mensual (%)"),
+  caption = "Rendimientos mensuales de Estée Lauder (EL)"
+)
+
+dim(rendimientos_EL)
+```
+
+A continuación, se aplica el mismo procedimiento a las cuatro empresas restantes (ELF, COTY, ODD y YSG). Para ello, se utiliza nuevamente la función `lapply()`, que permite automatizar tanto la obtención de los precios mensuales ajustados como el cálculo de los rendimientos simples.
+
+De esta manera, se garantiza que todas las acciones se analicen siguiendo la misma metodología, evitando la repetición innecesaria de código.
+
+```{r}
+precios_mensuales <- lapply(datos, function(x) {
+  to.monthly(
+    Ad(x),
+    indexAt = "lastof",
+    OHLC = FALSE
+  )
+})
+
+rendimientos <- lapply(precios_mensuales, function(x) {
+  na.omit(Delt(x))
+})
+
+```
+
+Una vez calculados los rendimientos mensuales de las cinco acciones, se utiliza la función `merge()` para agruparlos en un único conjunto de datos, alineando las observaciones según sus fechas. Posteriormente, se asigna a cada columna el símbolo bursátil de la empresa correspondiente.
+
+Los resultados se presentan en una tabla conjunta expresados en porcentajes, lo que facilita la comparación de los rendimientos mensuales entre las cinco empresas.
+
+Finalmente, mediante las funciones `dim()` y `colSums(is.na())`, se comprueban las dimensiones del conjunto de datos y la ausencia de valores perdidos.
+
+
+```{r}
+rendimientos_acciones <- merge(
+  rendimientos_EL,
+  rendimientos$ELF,
+  rendimientos$COTY,
+  rendimientos$ODD,
+  rendimientos$YSG
+)
+
+colnames(rendimientos_acciones) <- c("EL", "ELF", "COTY", "ODD", "YSG")
+
+tabla_acciones <- knitr::kable(
+  data.frame(
+    Mes = format(index(rendimientos_acciones), "%Y/%m"),
+    as.data.frame(rendimientos_acciones * 100)
+  ),
+  digits = 2,
+  row.names = FALSE,
+  format = "latex",
+  longtable = FALSE,
+  booktabs = TRUE,
+  position = "H",
+  col.names = c("Mes", "EL (%)", "ELF (%)",
+                "COTY (%)", "ODD (%)", "YSG (%)"),
+  caption = "Rendimientos mensuales de las cinco acciones"
+)
+```
+
+
+
+```{r, echo=FALSE}
+tabla_acciones
+```
+
+```{r}
+dim(rendimientos_acciones)
+
+colSums(is.na(rendimientos_acciones))
+```
+Como resultado de este procedimiento, se obtiene una matriz de 12 filas y 5 columnas, correspondiente a los rendimientos mensuales de las cinco acciones durante el período comprendido entre noviembre de 2025 y octubre de 2026.
+
+Se verifica que no existen valores ausentes en la matriz resultante. Estos rendimientos constituyen la base para la posterior construcción de las carteras de inversión equiponderadas.
+
+
+# 3. Construcción de carteras de inversión
+Una cartera de inversión equiponderada es aquella en la que todos los activos que la componen tienen el mismo peso relativo. En este caso, cada cartera está formada por tres acciones, por lo que se asigna a cada una de ellas un peso de 1/3, equivalente aproximadamente al 33,33 % de la inversión.
+
+A partir de las cinco acciones seleccionadas, se generan todas las combinaciones posibles de tres activos, sin repetición y sin tener en cuenta el orden. El número total de carteras se obtiene mediante la siguiente expresión:
+
+$$
+\binom{5}{3}=\frac{5!}{3!(5-3)!}=10
+$$
+
+El rendimiento mensual de cada cartera se calcula como la media aritmética de los rendimientos mensuales de las tres acciones que la componen:
+
+$$
+R_{p,t}=\frac{R_{1,t}+R_{2,t}+R_{3,t}}{3}
+$$
+
+Donde \(R_{p,t}\) representa el rendimiento de la cartera en el mes \(t\), y \(R_{1,t}\), \(R_{2,t}\) y \(R_{3,t}\) representan los rendimientos mensuales de las tres acciones que la integran.
+
+Para realizar estos cálculos, se asume un rebalanceo mensual de las carteras, de manera que los pesos de los tres activos se mantienen iguales al inicio de cada mes, sin considerar costes de transacción.
+
+En primer lugar, se utiliza la función `combn()` para generar todas las combinaciones posibles de tres acciones a partir de las cinco empresas seleccionadas. Mediante `colnames()` se obtienen los símbolos bursátiles de las acciones, que se utilizan como elementos de las combinaciones.
+
+Como resultado, se obtiene una matriz de tres filas y diez columnas, donde cada columna representa una cartera de inversión diferente y cada fila contiene uno de los tres activos que la componen.
+
+```{r}
+combinaciones <- combn(colnames(rendimientos_acciones), 3)
+
+combinaciones
+```
+
+Una vez identificadas las diez combinaciones posibles, se define una función denominada `calcular_cartera()`, que recibe como argumento los nombres de las tres acciones que componen una cartera.
+
+Mediante la función `rowMeans()` se calcula la media aritmética de los rendimientos de las tres acciones para cada mes, obteniendo así el rendimiento mensual de la cartera equiponderada.
+
+Como ejemplo, se aplica esta función a la primera combinación, formada por Estée Lauder (EL), e.l.f. Beauty (ELF) y Coty (COTY).
+
+```{r}
+calcular_cartera <- function(acciones) {
+  rowMeans(rendimientos_acciones[, acciones])
+}
+
+cartera_1 <- calcular_cartera(combinaciones[, 1])
+
+cartera_1
+```
+
+Una vez comprobado el procedimiento con la primera cartera, se utiliza la función `apply()` para aplicar la función `calcular_cartera()` a cada una de las diez combinaciones posibles, evitando repetir el código de forma individual.
+
+Posteriormente, mediante `colnames()` y `paste()`, se asigna a cada columna un nombre formado por los símbolos bursátiles de las tres acciones que componen la cartera. Asimismo, mediante `rownames()` e `index()`, se incorporan las fechas correspondientes a cada rendimiento mensual.
+
+```{r}
+rendimientos_carteras <- apply(combinaciones, 2, calcular_cartera)
+
+colnames(rendimientos_carteras) <- apply(combinaciones, 2, paste, collapse = "-")
+
+rownames(rendimientos_carteras) <- as.character(index(rendimientos_acciones))
+```
+
+Los rendimientos mensuales de las diez carteras se presentan en una tabla expresados en porcentajes y redondeados a dos decimales para facilitar su interpretación y comparación.
+
+Finalmente, mediante las funciones `dim()` y `colSums(is.na())`, se comprueban las dimensiones de la matriz resultante y la ausencia de valores perdidos.
+
+```{r}
+knitr::kable(
+  data.frame(
+    Mes = format(as.Date(rownames(rendimientos_carteras)), "%Y/%m"),
+    rendimientos_carteras * 100,
+    check.names = FALSE
+  ),
+  digits = 2,
+  row.names = FALSE,
+  caption = "Rendimientos mensuales de las diez carteras (%)"
+)
+
+dim(rendimientos_carteras)
+
+colSums(is.na(rendimientos_carteras))
+```
+Como resultado de este procedimiento, se obtiene una matriz de 12 filas y 10 columnas, correspondiente a los rendimientos mensuales de las diez carteras equiponderadas durante el período de estudio.
+
+Se comprueba que no existen valores ausentes en la matriz resultante. Estos rendimientos constituyen la base para el posterior análisis de la rentabilidad acumulada y del riesgo de las carteras de inversión.
+
+# 4. Representación de rendimientos acumulados
+Una vez calculados los rendimientos mensuales de las diez carteras de inversión, se procede a calcular sus rendimientos acumulados con el objetivo de analizar su evolución a lo largo del período de estudio.
+
+El rendimiento acumulado tiene en cuenta el efecto de la capitalización compuesta, ya que los rendimientos de cada mes se aplican sobre el valor de la inversión alcanzado en el mes anterior. Por tanto, no se obtiene mediante la suma de los rendimientos mensuales, sino mediante el producto acumulado de sus factores de crecimiento.
+$$
+R_{p,t}^{acum}=\prod_{i=1}^{t}(1+R_{p,i})-1
+$$
+Donde \(R_{p,t}^{acum}\) representa el rendimiento acumulado de la cartera hasta el mes \(t\), y \(R_{p,i}\) representa el rendimiento de la cartera en el mes \(i\).
+
+Para calcular los rendimientos acumulados de las diez carteras, se utiliza la función `apply()`, que permite aplicar una misma operación a cada columna de la matriz de rendimientos mensuales.
+
+En primer lugar, se suma una unidad a cada rendimiento mensual para obtener su factor de crecimiento. Posteriormente, mediante la función `cumprod()`, se calcula el producto acumulado de dichos factores. Finalmente, se resta una unidad para obtener el rendimiento acumulado de cada cartera en cada mes.
+
+Los rendimientos acumulados se presentan en una tabla expresados en porcentajes y redondeados a dos decimales, lo que facilita la comparación de la rentabilidad acumulada de las diez carteras a lo largo del período de estudio.
+
+```{r}
+rendimientos_acumulados <- apply(
+  1 + rendimientos_carteras,
+  2,
+  cumprod
+) - 1
+
+knitr::kable(
+  data.frame(
+    Fecha = format(as.Date(rownames(rendimientos_acumulados)), "%Y/%m"),
+    rendimientos_acumulados * 100,
+    check.names = FALSE
+  ),
+  digits = 2,
+  row.names = FALSE,
+  caption = "Rendimientos acumulados de las diez carteras (%)"
+)
+```
+
+Para representar la evolución de los rendimientos acumulados de las diez carteras, se utiliza la función `matplot()`, que permite representar simultáneamente varias series de datos en un mismo gráfico.
+
+Se asigna un color diferente a cada cartera para facilitar su identificación y comparación. En el eje horizontal se representan los meses del período de estudio y en el eje vertical los rendimientos acumulados expresados en porcentajes.
+
+Asimismo, se incorpora una línea horizontal de referencia en el 0 %, que permite distinguir los rendimientos acumulados positivos de los negativos, y una leyenda que identifica las diez carteras de inversión.
+
+```{r, fig.width=10, fig.height=6, out.width="100%"}
+colores <- c(
+  "#17365D", "#4682B4", "#287D8E",
+  "#285943", "#829B68", "#B08D45",
+  "#A65D45", "#803D4B", "#75658C",
+  "#626870"
+)
+
+matplot(
+  as.Date(rownames(rendimientos_acumulados)),
+  rendimientos_acumulados * 100,
+  type = "l",
+  lty = 1,
+  lwd = 2,
+  col = colores,
+  xaxt = "n",
+  xlab = "Fecha",
+  ylab = "Rendimiento acumulado (%)",
+  main = "Evolución de las carteras de inversión",
+  ylim = c(-70, 10)
+)
+
+axis.Date(
+  1,
+  at = as.Date(rownames(rendimientos_acumulados)),
+  format = "%m/%y",
+  cex.axis = 0.7
+)
+
+abline(h = 0, lty = 2, col = "gray")
+
+legend(
+  "bottom",
+  legend = colnames(rendimientos_acumulados),
+  col = colores,
+  lty = 1,
+  lwd = 2,
+  ncol = 3,
+  cex = 0.7,
+  bty = "n"
+)
+```
+
+El gráfico muestra una evolución inicialmente negativa de las diez carteras, con una caída especialmente pronunciada durante los primeros meses de 2026. A partir de marzo, se observa una recuperación general, aunque con diferente intensidad según la composición de cada cartera.
+
+Al finalizar el período de estudio, la cartera formada por EL, ELF y COTY presenta el mayor rendimiento acumulado, con un 3,33 %, siendo la única que finaliza con una rentabilidad positiva. Por el contrario, la cartera formada por COTY, ODD y YSG registra el menor rendimiento acumulado, con un −38,29 %.
+
+Estos resultados muestran que, incluso seleccionando empresas pertenecientes a un mismo sector industrial, la composición de las carteras influye considerablemente en su rentabilidad acumulada.
+
+# 5. Análisis de media y desviación estándar
+Con el objetivo de analizar la relación entre rentabilidad y riesgo de las cinco acciones individuales y las diez carteras de inversión, se calcula la media aritmética y la desviación estándar de sus rendimientos mensuales.
+
+La media aritmética permite conocer el rendimiento mensual promedio de cada acción o cartera durante el período de estudio. Se calcula mediante la siguiente expresión:
+$$
+\overline{R}_p=\frac{1}{n}\sum_{t=1}^{n}R_{p,t}
+$$
+Donde \(\overline{R}_p\) representa el rendimiento medio mensual de la acción o cartera analizada, \(R_{p,t}\) su rendimiento en el mes \(t\) y \(n\) el número de observaciones, que en este caso es 12.
+
+Por otro lado, la desviación estándar mide la dispersión de los rendimientos respecto a su media y se utiliza como indicador de la volatilidad de cada acción o cartera.
+
+$$
+s_p=\sqrt{\frac{\sum_{t=1}^{n}(R_{p,t}-\overline{R}_p)^2}{n-1}}
+$$
+Una mayor desviación estándar indica una mayor variabilidad de los rendimientos y, por tanto, un mayor riesgo medido en términos de volatilidad.
+
+Una vez calculados ambos indicadores para las acciones individuales y las carteras de inversión, se representan mediante un gráfico de dispersión que permite comparar su rentabilidad media y su riesgo, así como analizar el efecto de la diversificación.
+
+Para calcular la media aritmética y la desviación estándar de los rendimientos mensuales de las diez carteras, se utiliza la función `apply()`, indicando el valor 2 para realizar los cálculos por columnas. Se emplean las funciones `mean()` y `sd()`, respectivamente.
+
+Posteriormente, mediante la función `data.frame()`, se organizan los resultados en una tabla que recoge el nombre de cada cartera, su rendimiento medio mensual y su desviación estándar.
+
+```{r}
+media_carteras <- apply(
+  rendimientos_carteras,
+  2,
+  mean
+)
+
+media_carteras
+desviacion_carteras <- apply(
+  rendimientos_carteras,
+  2,
+  sd
+)
+
+desviacion_carteras
+
+resumen_carteras <- data.frame(
+  Cartera = colnames(rendimientos_carteras),
+  Media = media_carteras,
+  Desviacion_estandar = desviacion_carteras,
+  row.names = NULL
+)
+
+knitr::kable(
+  data.frame(
+    Cartera = resumen_carteras$Cartera,
+    Media = resumen_carteras$Media * 100,
+    Desviacion_estandar = resumen_carteras$Desviacion_estandar * 100
+  ),
+  digits = 2,
+  row.names = FALSE,
+  col.names = c("Cartera", "Media (%)", "Desviación estándar (%)"),
+  caption = "Rentabilidad media mensual y volatilidad de las diez carteras"
+)
+```
+Para comparar el riesgo y la rentabilidad de las carteras con los de las acciones individuales, se calculan los mismos estadísticos descriptivos para cada una de las cinco empresas seleccionadas.
+```{r}
+media_acciones <- apply(rendimientos_acciones, 2, mean)
+
+desviacion_acciones <- apply(rendimientos_acciones, 2, sd)
+
+resumen_acciones <- data.frame(
+  Accion = colnames(rendimientos_acciones),
+  Media = media_acciones,
+  Desviacion_estandar = desviacion_acciones,
+  row.names = NULL
+)
+
+knitr::kable(
+  data.frame(
+    Accion = resumen_acciones$Accion,
+    Media = resumen_acciones$Media * 100,
+    Desviacion_estandar = resumen_acciones$Desviacion_estandar * 100
+  ),
+  digits = 2,
+  row.names = FALSE,
+  col.names = c("Acción", "Media (%)", "Desviación estándar (%)"),
+  caption = "Rentabilidad media mensual y volatilidad de las cinco acciones individuales"
+)
+```
+
+Para representar la relación entre rentabilidad y riesgo, se utiliza la función `plot()`, situando la desviación estándar mensual en el eje horizontal y el rendimiento medio mensual en el eje vertical, ambos expresados en porcentajes.
+
+Las diez carteras se representan mediante círculos de colores, manteniendo los mismos colores utilizados en el gráfico de rendimientos acumulados. Mediante la función `points()`, se incorporan las cinco acciones individuales, representadas mediante triángulos negros e identificadas con sus símbolos bursátiles mediante la función `text()`.
+
+Finalmente, se añade una línea horizontal de referencia en el valor cero y una leyenda que permite identificar las diferentes carteras y distinguirlas de las acciones individuales.
+
+```{r, fig.width=10, fig.height=6, out.width="100%"}
+plot(
+  resumen_carteras$Desviacion_estandar * 100,
+  resumen_carteras$Media * 100,
+  pch = 19,
+  col = colores,
+  cex = 1.5,
+  xlab = "Desviación estándar mensual (%)",
+  ylab = "Rendimiento medio mensual (%)",
+  main = "Relación entre rentabilidad y riesgo",
+  xlim = range(c(desviacion_carteras,
+                 desviacion_acciones)) * 100,
+  ylim = c(-12, 4)
+)
+
+abline(h = 0, lty = 2, col = "gray")
+
+points(
+  resumen_acciones$Desviacion_estandar * 100,
+  resumen_acciones$Media * 100,
+  pch = 17,
+  col = "black",
+  cex = 1.5
+)
+
+text(
+  resumen_acciones$Desviacion_estandar * 100,
+  resumen_acciones$Media * 100,
+  labels = resumen_acciones$Accion,
+  pos = 3,
+  cex = 0.8
+)
+
+legend(
+  "bottomleft",
+  legend = c(resumen_carteras$Cartera,
+             "Acciones individuales"),
+  col = c(colores, "black"),
+  pch = c(rep(19, 10), 17),
+  ncol = 2,
+  cex = 0.7,
+  bty = "n"
+)
+```
+
+Los resultados obtenidos muestran diferencias tanto en la rentabilidad media mensual como en la volatilidad de las diez carteras y las cinco acciones individuales analizadas.
+
+Entre las carteras, la formada por EL, ELF y COTY presenta el mayor rendimiento medio mensual, con un 1,41 %, aunque también registra la mayor desviación estándar, con un 15,24 %. Por el contrario, la cartera formada por EL, ODD y YSG presenta la menor volatilidad, con una desviación estándar del 9,43 %, pero obtiene un rendimiento medio mensual negativo del −2,49 %. Asimismo, la cartera formada por COTY, ODD y YSG registra el menor rendimiento medio mensual, con un −3,25 %.
+
+En cuanto a las acciones individuales, EL presenta el mayor rendimiento medio mensual, con un 2,41 %, y la menor desviación estándar, con un 15,83 %. Por otro lado, ODD registra la mayor volatilidad, con un 23,46 %, mientras que YSG presenta el menor rendimiento medio mensual, con un −7,73 %.
+
+Al comparar ambos grupos, se observa que las diez carteras presentan una desviación estándar inferior a la de cualquiera de las cinco acciones individuales. Estos resultados reflejan el efecto de la diversificación, ya que la combinación de activos cuyos rendimientos no evolucionan de forma perfectamente sincronizada permite reducir la volatilidad de la inversión.
+
+No obstante, una menor volatilidad no garantiza una mayor rentabilidad. Por tanto, resulta necesario considerar conjuntamente ambos indicadores a la hora de evaluar las diferentes alternativas de inversión.
+
+
+# 6. Conclusiones
+## 6.1. Distribución de los rendimientos de las acciones
+Para analizar la distribución de los rendimientos mensuales de las acciones, se utilizan histogramas y gráficos Q-Q, que permiten estudiar visualmente su forma y su aproximación a una distribución normal.
+
+Adicionalmente, se aplica el test de Shapiro-Wilk, cuya hipótesis nula establece que los datos proceden de una distribución normal. Se utiliza un nivel de significación del 5 %, de manera que, si el p-valor es inferior a 0,05, se rechaza la hipótesis nula de normalidad.
+
+Para representar la distribución de los rendimientos mensuales de cada acción, se utiliza la función `hist()` dentro de un bucle `for`, que recorre las cinco columnas de la matriz de rendimientos. Mediante la función `par(mfrow = c(2, 3))`, se organizan los histogramas en dos filas y tres columnas, facilitando su comparación visual.
+
+```{r, fig.width=10, fig.height=6}
+par(mfrow = c(2, 3))
+
+for (i in 1:ncol(rendimientos_acciones)) {
+  hist(
+    as.numeric(rendimientos_acciones[, i]) * 100,
+    main = colnames(rendimientos_acciones)[i],
+    xlab = "Rendimiento mensual (%)",
+    ylab = "Frecuencia",
+    col = "#4682B4",
+    border = "white"
+  )
+}
+
+par(mfrow = c(1, 1))
+```
+
+Los histogramas muestran que los rendimientos mensuales de las cinco acciones presentan diferentes formas de distribución y niveles de dispersión. En particular, ODD presenta un rendimiento negativo extremo, cercano al −65 %, mientras que YSG muestra una concentración de observaciones en valores próximos a cero y positivos, con una cola hacia los rendimientos negativos. En general, no se observa una forma de campana claramente definida, aunque el reducido tamaño de la muestra dificulta la identificación de un patrón de distribución.
+
+
+Como complemento de los histogramas, se construyen gráficos Q-Q mediante la función `qqnorm()`, que permite comparar los cuantiles observados de los rendimientos con los cuantiles teóricos de una distribución normal. Mediante la función `qqline()`, se incorpora una línea de referencia que facilita la identificación de posibles desviaciones respecto a la normalidad. Al igual que en los histogramas, se utiliza un bucle `for` para repetir el procedimiento para las cinco acciones.
+
+```{r, fig.width=10, fig.height=6}
+par(mfrow = c(2, 3))
+
+for (i in 1:ncol(rendimientos_acciones)) {
+  qqnorm(
+    as.numeric(rendimientos_acciones[, i]) * 100,
+    main = colnames(rendimientos_acciones)[i],
+    xlab = "Cuantiles teóricos",
+    ylab = "Cuantiles observados (%)",
+    col = "#4682B4",
+    pch = 19
+  )
+
+  qqline(
+    as.numeric(rendimientos_acciones[, i]) * 100,
+    col = "#803D4B",
+    lwd = 2
+  )
+}
+
+par(mfrow = c(1, 1))
+```
+
+En los gráficos Q-Q se observa que buena parte de las observaciones se aproxima a la línea de referencia, especialmente en la zona central de las distribuciones. Sin embargo, existen desviaciones en los extremos, siendo especialmente pronunciada la correspondiente al rendimiento negativo extremo de ODD. Estas diferencias sugieren posibles desviaciones respecto a la normalidad, por lo que se complementa el análisis gráfico con el test de Shapiro-Wilk.
+
+Para complementar el análisis gráfico, se aplica el test de Shapiro-Wilk a los rendimientos mensuales de cada acción. Mediante la función `apply()`, se recorre cada columna de la matriz de rendimientos y se utiliza `shapiro.test()` para realizar el contraste de normalidad. A través de `$p.value`, se extrae únicamente el p-valor de cada contraste, facilitando la comparación de los resultados.
+
+```{r}
+normalidad_acciones <- apply(
+  rendimientos_acciones,
+  2,
+  function(x) {
+    shapiro.test(x)$p.value
+  }
+)
+
+knitr::kable(
+  data.frame(
+    Accion = names(normalidad_acciones),
+    P_valor = normalidad_acciones
+  ),
+  digits = 4,
+  row.names = FALSE,
+  col.names = c("Acción", "p-valor"),
+  caption = "Test de normalidad de Shapiro-Wilk de las cinco acciones"
+)
+```
+El análisis de la distribución de los rendimientos mensuales de las cinco acciones se ha realizado mediante histogramas, gráficos Q-Q y el test de normalidad de Shapiro-Wilk.
+
+Los resultados muestran que las distribuciones presentan diferentes grados de dispersión y asimetría. No obstante, considerando cada contraste individualmente y un nivel de significación del 5 %, únicamente se rechaza la hipótesis de normalidad para ODD, cuyo p-valor es de 0,0409. Este resultado es coherente con la presencia de un rendimiento negativo extremo observado en los gráficos.
+
+Para las cuatro acciones restantes, no existe suficiente evidencia estadística para rechazar la hipótesis de normalidad. Sin embargo, estos resultados deben interpretarse con cautela debido al reducido tamaño de la muestra, compuesto por 12 observaciones mensuales por acción.
+
+## 6.2. Distribución de los rendimientos de las carteras
+Para analizar la distribución de los rendimientos mensuales de las diez carteras de inversión, se aplica la misma metodología utilizada anteriormente para las acciones individuales. Mediante la función `hist()` y un bucle `for`, se construye un histograma para cada cartera, manteniendo los colores asignados previamente para facilitar su identificación.
+
+```{r, fig.width=7, fig.height=7.5}
+par(mfrow = c(5, 2), mar = c(4, 4.5, 2, 1))
+
+for (i in 1:ncol(rendimientos_carteras)) {
+  hist(
+    rendimientos_carteras[, i] * 100,
+    main = colnames(rendimientos_carteras)[i],
+    xlab = "Rendimiento (%)",
+    ylab = "Frecuencia",
+    col = colores[i],
+    border = "white",
+    cex.main = 0.8
+  )
+}
+
+par(mfrow = c(1, 1), mar = c(5.1, 4.1, 4.1, 2.1))
+```
+
+Los histogramas muestran que los rendimientos mensuales de las diez carteras presentan diferentes formas de distribución. Algunas, como EL-COTY-ODD, muestran una distribución visualmente más equilibrada, mientras que otras, como EL-ELF-YSG y EL-ODD-YSG, presentan asimetría hacia la izquierda, con rendimientos negativos alejados de la concentración principal de las observaciones. No obstante, el reducido tamaño de la muestra dificulta la identificación de un patrón de distribución claro.
+
+Como complemento al análisis de los histogramas, se construyen gráficos Q-Q para las diez carteras mediante las funciones `qqnorm()` y `qqline()`. Al igual que en el análisis de las acciones individuales, estos gráficos permiten identificar posibles desviaciones respecto a una distribución normal. Se mantienen los colores asignados a cada cartera para facilitar su identificación y comparación.
+
+```{r, fig.width=7, fig.height=7.5}
+par(mfrow = c(5, 2), mar = c(4, 4.5, 2, 1))
+
+for (i in 1:ncol(rendimientos_carteras)) {
+  qqnorm(
+    rendimientos_carteras[, i] * 100,
+    main = colnames(rendimientos_carteras)[i],
+    xlab = "Cuantiles teóricos",
+    ylab = "Cuantiles observados (%)",
+    col = colores[i],
+    pch = 19,
+    cex.main = 0.8
+  )
+
+  qqline(
+    rendimientos_carteras[, i] * 100,
+    col = "#803D4B",
+    lwd = 2
+  )
+}
+
+par(mfrow = c(1, 1), mar = c(5.1, 4.1, 4.1, 2.1))
+```
+
+En los gráficos Q-Q se observa que, en varias carteras, los puntos se aproximan a la línea de referencia, especialmente en la parte central de la distribución. Sin embargo, algunas carteras, como EL-ELF-YSG y EL-ODD-YSG, presentan desviaciones más pronunciadas en los cuantiles inferiores. Estas diferencias sugieren posibles desviaciones respecto a la normalidad, por lo que se complementa el análisis gráfico con el test de Shapiro-Wilk.
+
+Para contrastar estadísticamente la normalidad de los rendimientos mensuales de las diez carteras, se aplica nuevamente el test de Shapiro-Wilk. Mediante la función `apply()` se realiza el contraste para cada cartera y se extraen los p-valores correspondientes, que se comparan con el nivel de significación del 5 %.
+
+```{r}
+normalidad_carteras <- apply(
+  rendimientos_carteras,
+  2,
+  function(x) {
+    shapiro.test(x)$p.value
+  }
+)
+
+knitr::kable(
+  data.frame(
+    Cartera = names(normalidad_carteras),
+    P_valor = normalidad_carteras
+  ),
+  digits = 4,
+  row.names = FALSE,
+  col.names = c("Cartera", "p-valor"),
+  caption = "Test de normalidad de Shapiro-Wilk de las diez carteras"
+)
+```
+El análisis de la distribución de los rendimientos mensuales de las diez carteras de inversión se ha realizado mediante histogramas, gráficos Q-Q y el test de normalidad de Shapiro-Wilk.
+
+Los resultados muestran que, considerando cada contraste individualmente y un nivel de significación del 5 %, únicamente se rechaza la hipótesis de normalidad para las carteras EL-ELF-YSG y EL-ODD-YSG, cuyos p-valores son de 0,0285 y 0,0424, respectivamente.
+
+Para las ocho carteras restantes, no existe suficiente evidencia estadística para rechazar la hipótesis de normalidad.
+
+Estos resultados indican que la combinación de diferentes acciones en una cartera puede modificar la distribución de sus rendimientos, aunque la diversificación no garantiza que estos sigan una distribución normal.
+
+Al igual que en el análisis de las acciones individuales, los resultados deben interpretarse con cautela debido al reducido tamaño de la muestra, compuesto por 12 observaciones mensuales por cartera.
+
+
+Para complementar el análisis anterior, se utiliza un diagrama de cajas que permite comparar conjuntamente las distribuciones de los rendimientos mensuales de las cinco acciones individuales y las diez carteras de inversión. Este gráfico facilita el análisis de la dispersión, la simetría, la mediana y la presencia de posibles valores atípicos.
+
+Mediante la función `cbind()` se combinan los rendimientos mensuales de las acciones individuales y de las carteras en una única matriz. Posteriormente, se utiliza la función `boxplot()` para representar conjuntamente sus distribuciones. Las acciones individuales se representan en color gris, mientras que las carteras mantienen los colores asignados en los gráficos anteriores, facilitando así su identificación y comparación.
+
+```{r, fig.width=10, fig.height=6}
+rendimientos_conjuntos <- cbind(
+  as.matrix(rendimientos_acciones),
+  rendimientos_carteras
+)
+
+par(mar = c(9, 4, 4, 2))
+
+boxplot(
+  rendimientos_conjuntos * 100,
+  col = c(rep("gray", 5), colores),
+  las = 2,
+  ylab = "Rendimiento mensual (%)",
+  main = "Distribución de los rendimientos de acciones y carteras",
+  cex.axis = 0.8
+)
+
+abline(h = 0, lty = 2, col = "gray")
+
+par(mar = c(5.1, 4.1, 4.1, 2.1))
+```
+
+Para comprobar numéricamente los rendimientos mensuales mínimos observados en el diagrama de cajas, se utiliza la función `apply()` junto con `min()`.
+
+```{r}
+round(apply(rendimientos_conjuntos, 2, min) * 100, 2)
+```
+
+Cabe destacar que el rendimiento mínimo de una distribución no constituye necesariamente un valor atípico. El diagrama de cajas permite identificar posibles valores atípicos, mientras que el cálculo anterior permite conocer el valor exacto de los rendimientos mínimos.
+
+El diagrama de cajas muestra que, en general, las carteras presentan distribuciones más estrechas que las acciones individuales, lo que refleja una menor dispersión de los rendimientos mensuales y pone de manifiesto el efecto de la diversificación.
+
+En cuanto a la simetría, algunas carteras presentan una distribución más equilibrada, aunque no se observa una mejora generalizada respecto a las acciones individuales. Asimismo, destaca la presencia de un valor atípico negativo en ODD, con un rendimiento mensual del −64,16 %, así como valores atípicos negativos en las carteras EL-ELF-YSG y EL-COTY-ODD, con rendimientos del −33,13 % y −29,91 %, respectivamente.
+
+Por tanto, durante el período analizado, la diversificación contribuye a reducir la dispersión de los rendimientos, pero no garantiza una distribución simétrica o normal ni elimina la presencia de valores extremos.
+
+## 6.3. Variabilidad de los rendimientos mensuales y acumulados
+Para analizar conjuntamente la variabilidad de los rendimientos mensuales y acumulados de las diez carteras, se construye una tabla resumen mediante la función `data.frame()`, utilizando los rendimientos medios, las desviaciones estándar y los rendimientos acumulados calculados anteriormente. Mediante la función `tail()` se selecciona el último rendimiento acumulado de cada cartera, correspondiente al final del período analizado. Los resultados se expresan en porcentajes y se presentan con dos decimales mediante la función `knitr::kable()`.
+
+```{r}
+resumen_final <- data.frame(
+  Cartera = colnames(rendimientos_carteras),
+  Media_mensual = round(media_carteras * 100, 2),
+  Desviacion_estandar = round(desviacion_carteras * 100, 2),
+  Rendimiento_acumulado = round(
+    tail(rendimientos_acumulados, 1)[1, ] * 100, 2
+  ),
+  row.names = NULL
+)
+
+tabla_resumen <- knitr::kable(
+  resumen_final,
+  format = "latex",
+  longtable = FALSE,
+  booktabs = TRUE,
+  position = "H",
+  col.names = c(
+    "Cartera",
+    "Media mensual (%)",
+    "Desv. estándar (%)",
+    "Retorno acumulado (%)"
+  ),
+  caption = "Resumen de los resultados de las diez carteras"
+)
+tabla_resumen
+```
+
+Como complemento al análisis de la variabilidad de las carteras, se calcula la matriz de correlación de Pearson entre los rendimientos mensuales de las cinco acciones. El objetivo es analizar el grado de relación lineal entre los activos y comprender cómo su comportamiento conjunto influye en el riesgo de las carteras de inversión.
+
+```{r}
+correlaciones <- cor(rendimientos_acciones)
+
+knitr::kable(
+  correlaciones,
+  digits = 2,
+  caption = "Matriz de correlación de los rendimientos mensuales de las cinco acciones"
+)
+```
+
+La matriz de correlación muestra que las acciones EL, ELF y COTY presentan correlaciones positivas moderadas entre sí, con valores comprendidos entre 0,47 y 0,53. Este comportamiento conjunto contribuye a explicar que la cartera EL-ELF-COTY presente la mayor volatilidad de las diez combinaciones analizadas.
+
+Por el contrario, ODD presenta correlaciones negativas con EL (−0,13) y YSG (−0,29). Estas relaciones favorecen la compensación de las fluctuaciones de los rendimientos y contribuyen a explicar que la cartera EL-ODD-YSG presente la menor volatilidad. Por tanto, los resultados ponen de manifiesto la importancia de considerar tanto el riesgo individual de los activos como la correlación entre sus rendimientos. No obstante, estas correlaciones se han estimado a partir de únicamente 12 observaciones mensuales, por lo que deben interpretarse con cautela.
+
+
+Los resultados obtenidos muestran una elevada variabilidad tanto en los rendimientos mensuales como en los rendimientos acumulados de las diez carteras de inversión.
+
+Los rendimientos medios mensuales oscilan entre el −3,25 % y el 1,41 %, mientras que las desviaciones estándar se sitúan entre el 9,43 % y el 15,24 %, lo que refleja diferentes niveles de volatilidad.
+
+En cuanto a los rendimientos acumulados, la cartera EL-ELF-COTY presenta el mejor resultado, con un 3,33 %, mientras que la cartera COTY-ODD-YSG obtiene el peor resultado, con un −38,29 %. La diferencia entre ambas es de aproximadamente 41,6 puntos porcentuales.
+
+Asimismo, la cartera EL-ELF-COTY presenta tanto el mayor rendimiento medio mensual (1,41 %) como la mayor desviación estándar (15,24 %), mientras que EL-ODD-YSG presenta la menor volatilidad (9,43 %), con un rendimiento medio mensual del −2,49 %. Se observa que ELF y COTY aparecen conjuntamente en las tres carteras con mayor riesgo, mientras que ODD y YSG forman parte de las dos carteras con menor riesgo. Estos resultados muestran que el riesgo de una cartera no depende únicamente de la volatilidad individual de sus activos, sino también de cómo se comportan sus rendimientos conjuntamente. Además, no se observa una relación estrictamente creciente entre riesgo y rentabilidad.
+
+En conclusión, la selección de los activos que componen cada cartera influye considerablemente en su rentabilidad y volatilidad, incluso cuando todas las empresas pertenecen al mismo segmento industrial.
+
+La comparación entre las acciones individuales y las carteras muestra que, durante el período analizado, las diez carteras presentan una volatilidad inferior a la de cualquiera de las cinco acciones individuales. Mientras que las desviaciones estándar de las acciones oscilan entre el 15,83 % y el 23,46 %, las de las carteras se sitúan entre el 9,43 % y el 15,24 %.
+
+Estos resultados reflejan el efecto de la diversificación sobre la reducción del riesgo. No obstante, la diversificación no garantiza la obtención de rendimientos positivos ni elimina el riesgo asociado al sector. Además, los resultados corresponden al período estudiado y no pueden generalizarse necesariamente a otros períodos.
+
+
